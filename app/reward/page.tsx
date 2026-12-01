@@ -13,7 +13,7 @@ type RewardPageProps = {
 export default async function RewardPage({ searchParams }: RewardPageProps) {
   const params = await searchParams;
   const practiceRecordId = params?.practice_record_id;
-  const todayDraw = await getTodayDrawnReward(practiceRecordId);
+  const todayDraw = practiceRecordId?.startsWith('device-') ? null : await getTodayDrawnReward(practiceRecordId);
 
   return (
     <PhoneFrame>

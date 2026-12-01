@@ -4,7 +4,7 @@ export type PracticeModeSetting = 'test' | 'production';
 
 export function isPracticeTestMode(): boolean {
   const rawValue = process.env.NEXT_PUBLIC_PRACTICE_TEST_MODE ?? process.env.PRACTICE_TEST_MODE;
-  return rawValue !== 'false';
+  return rawValue === 'true';
 }
 
 export async function getPracticeMode(): Promise<PracticeModeSetting> {

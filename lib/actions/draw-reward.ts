@@ -3,7 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { supabase } from '@/lib/supabase';
 import type { RewardDrawResult, RewardCard, SaveRewardResult } from '@/lib/types';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { createHash } from 'node:crypto';
+import { getTaipeiTodayRange } from '@/lib/utils/timezone';
+import { getTodayDrawnReward } from '@/lib/data/rewards';
+import { storeRewardCard } from '@/lib/data/store-reward-card';
 import { isPracticeTestModeAsync } from '@/lib/config/app-mode';
 
 const demoCard: RewardCard = {
@@ -45,42 +48,6 @@ async function getDefaultChildId() {
   return data.id as string;
 }
 
-async function addCardToInventory(params: { childId: string; cardId: string; rewardPackId: string | null; practiceRecordId: string | null }) {
-  const client = supabase;
-  if (!client) return { ok: false as const, isNew: false, message: 'Supabase 尚未連線。' };
-  const { childId, cardId, rewardPackId, practiceRecordId } = params;
-  const { data: existingInventory } = await client
-    .from('child_card_inventory')
-    .select('id, quantity')
-    .eq('child_id', childId)
-    .eq('card_id', cardId)
-    .maybeSingle();
-  const isNew = !existingInventory;
-  if (existingInventory?.id) {
-    const { error: updateInventoryError } = await client
-      .from('child_card_inventory')
-      .update({ quantity: Number(existingInventory.quantity ?? 1) + 1, obtained_at: new Date().toISOString(), obtained_from_pack_id: rewardPackId, obtained_from_practice_record_id: practiceRecordId })
-      .eq('id', existingInventory.id);
-    if (updateInventoryError) return { ok: false as const, isNew, message: `更新收納包失敗：${updateInventoryError.message}` };
-  } else {
-    const { error: insertInventoryError } = await client.from('child_card_inventory').insert({ child_id: childId, card_id: cardId, quantity: 1, obtained_from_pack_id: rewardPackId, obtained_from_practice_record_id: practiceRecordId });
-    if (insertInventoryError) return { ok: false as const, isNew, message: `新增收納包失敗：${insertInventoryError.message}` };
-  }
-  return { ok: true as const, isNew };
-}
-
-async function insertDrawLog(params: { childId: string; rewardPackId: string | null; cardId: string; practiceRecordId: string | null }) {
-  const client = supabase;
-  if (!client) return null;
-  const { data, error } = await client
-    .from('reward_draw_logs')
-    .insert({ child_id: params.childId, reward_pack_id: params.rewardPackId, card_id: params.cardId, practice_record_id: params.practiceRecordId })
-    .select('id')
-    .single();
-  if (error || !data?.id) throw new Error(error?.message ?? '寫入抽卡紀錄失敗');
-  return data.id as string;
-}
-
 export async function drawDailyReward(formData?: FormData): Promise<RewardDrawResult> {
   const client = supabase;
 
@@ -98,34 +65,28 @@ export async function drawDailyReward(formData?: FormData): Promise<RewardDrawRe
     };
   }
 
-  const practiceRecordId = formData?.get('practice_record_id')?.toString() || null;
-  let childId = formData?.get('child_id')?.toString() || null;
-
-  if (practiceRecordId) {
-    const { data: record, error } = await client
-      .from('practice_records')
-      .select('id, child_id, completed, reward_claimed')
-      .eq('id', practiceRecordId)
-      .maybeSingle();
-
-    if (error || !record?.id) return { ok: false, message: '找不到這次練習紀錄，請先完成今日練習。' };
-    if (!record.completed) return { ok: false, message: '今日練習尚未完成，完成後才能打開卡包。' };
-    if (record.reward_claimed) return { ok: false, message: '這次練習已經打開過卡包了，可以到「今日獎勵」回看。' };
-
-    childId = record.child_id;
+  const testMode = await isPracticeTestModeAsync();
+  const range = getTaipeiTodayRange();
+  let practiceRecordId = formData?.get('practice_record_id')?.toString() || null;
+  const childId = await getDefaultChildId();
+  if (!childId) return { ok: false, message: '目前無法連到卡包，請稍後再試。' };
+  if (!testMode || practiceRecordId) {
+    let query = client.from('practice_records').select('id, child_id, reward_claimed')
+      .eq('child_id', childId).eq('completed', true);
+    if (!testMode) query = query.gte('completed_at', range.start).lt('completed_at', range.end);
+    if (practiceRecordId) query = query.eq('id', practiceRecordId);
+    const { data: record } = await query.order('completed_at', { ascending: false }).limit(1).maybeSingle();
+    if (!record) return { ok: false, message: '先完成今天的練習，再來打開卡包。' };
+    practiceRecordId = record.id;
+    if (record.reward_claimed && testMode) {
+      return await getTodayDrawnReward(practiceRecordId) ?? { ok: false, message: '這次練習已經領過卡片囉。' };
+    }
   }
-
-  if (!practiceRecordId && !(await isPracticeTestModeAsync())) {
-    return { ok: false, message: '請確保練習記錄已建立，或聯繫家長。' };
-  }
-
-  if (practiceRecordId && !childId) {
-    return { ok: false, message: '找不到這次練習對應的孩子，請稍後再試。' };
-  }
-
-  childId = childId || (await getDefaultChildId());
-  if (!childId) return { ok: false, message: '尚未建立孩子資料，請稍後再試。' };
   const childIdSafe = childId;
+  if (!testMode) {
+    const previous = await getTodayDrawnReward();
+    if (previous) return previous;
+  }
 
   // Check for pre-selected card from settings
   const { data: settingRow } = await client
@@ -174,8 +135,6 @@ export async function drawDailyReward(formData?: FormData): Promise<RewardDrawRe
     if (selectedFromAll && !ownedCardIds.has(nextRewardCardId)) {
       selectedCard = selectedFromAll;
     }
-    // Always clear the setting after checking
-    await client.from('app_settings').delete().eq('key', 'next_reward_card_id');
   }
 
   if (!selectedCard) {
@@ -193,34 +152,31 @@ export async function drawDailyReward(formData?: FormData): Promise<RewardDrawRe
 
   const selectedCardId = selectedCard.id;
 
-  // Write draw log
-  let drawLogId: string;
-  try {
-    const { data, error } = await client
-      .from('reward_draw_logs')
-      .insert({
-        child_id: childIdSafe,
-        reward_pack_id: null,
-        card_id: selectedCardId,
-        practice_record_id: practiceRecordId
-      })
-      .select('id')
-      .single();
-
-    if (error || !data?.id) throw new Error(error?.message ?? '寫入抽卡紀錄失敗');
-    drawLogId = data.id as string;
-  } catch (error) {
-    console.error('[drawDailyReward] 寫入抽卡紀錄失敗', { childId: childIdSafe, cardId: selectedCardId, error });
-    return { ok: false, message: '抽卡失敗，請稍後再試。' };
+  // A shared primary key lets simultaneous submissions converge on the same draw.
+  const claim = testMode ? practiceRecordId : range.start;
+  const id = claim ? createHash('sha256').update(childIdSafe + ':' + claim).digest('hex').slice(0, 32) : undefined;
+  const payload = { ...(id ? { id } : {}), child_id: childIdSafe, card_id: selectedCardId, practice_record_id: practiceRecordId };
+  const insert = (packId: string | null) => client.from('reward_draw_logs')
+    .insert({ ...payload, reward_pack_id: packId }).select('id').single();
+  let packId: string | null = null;
+  let log = await insert(packId);
+  if (log.error?.code === '23502' && log.error.message.includes('reward_pack_id')) {
+    const { data: pack } = await client.from('reward_packs').select('id').eq('draw_type', 'daily')
+      .eq('is_active', true).order('created_at').limit(1).maybeSingle();
+    if (!pack) return { ok: false, message: '請家長先設定每日卡包。' };
+    packId = pack.id;
+    log = await insert(packId);
   }
-
-  // Add to inventory
-  const inventoryResult = await addCardToInventory({
-    childId: childIdSafe,
-    cardId: selectedCardId,
-    rewardPackId: null,
-    practiceRecordId
-  });
+  if (log.error?.code === '23505') {
+    return await getTodayDrawnReward(testMode ? practiceRecordId : null)
+      ?? { ok: false, message: '卡片正在收入圖鑑，請重新開啟今日獎勵。' };
+  }
+  if (!log.data || log.error) return { ok: false, message: '抽卡還沒存好，請再試一次。' };
+  const drawLogId = log.data.id;
+  const saved = await storeRewardCard(childIdSafe, selectedCardId, packId, practiceRecordId);
+  if (selectedCardId === nextRewardCardId) {
+    await client.from('app_settings').delete().eq('key', 'next_reward_card_id').eq('value', nextRewardCardId);
+  }
 
   if (practiceRecordId) {
     await client.from('practice_records').update({ reward_claimed: true }).eq('id', practiceRecordId);
@@ -233,12 +189,12 @@ export async function drawDailyReward(formData?: FormData): Promise<RewardDrawRe
 
   return {
     ok: true,
-    message: inventoryResult.ok ? '你找到新朋友了！已放進你的圖鑑。' : '你抽到一張新卡！圖鑑暫時儲存失敗，請再試一次。',
+    message: saved ? '你找到新朋友了！已放進你的圖鑑。' : '你抽到一張新卡！圖鑑暫時儲存失敗，請再試一次。',
     card: selectedCard,
     draw_log_id: drawLogId,
     is_new: true,
     remaining_stock: null,
-    saved_to_inventory: Boolean(inventoryResult.ok),
+    saved_to_inventory: Boolean(saved),
     drawn_now: true
   };
 }

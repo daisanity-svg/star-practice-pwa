@@ -256,7 +256,13 @@ export async function createCard(
     created_at: new Date().toISOString()
   };
 
-  const { error } = await supabase.from('cards').insert(payload);
+  let { error } = await supabase.from('cards').insert(payload);
+  if (error?.code === '23502' && error.message.includes('series_id')) {
+    const { data: series } = await supabase.from('card_series').select('id')
+      .eq('name', '爸爸特製系列').limit(1).maybeSingle();
+    if (!series) return { ok: false, message: '這個版本的資料庫需要先建立「爸爸特製系列」，才能儲存自訂卡片。' };
+    ({ error } = await supabase.from('cards').insert({ ...payload, series_id: series.id }));
+  }
 
   if (error) {
     console.error('createCard insert error', error.message);

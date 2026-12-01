@@ -1,0 +1,38 @@
+'use client';
+
+import { useRef, useState, type PointerEvent } from 'react';
+
+export function TracingPad({ symbol, onDone, done }: { symbol: string; onDone: () => void; done: boolean }) {
+  const [strokes, setStrokes] = useState<string[]>([]);
+  const [hasStroke, setHasStroke] = useState(false);
+  const pointer = useRef<number | null>(null);
+  function point(event: PointerEvent<SVGSVGElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return [(event.clientX - rect.left) * 300 / rect.width, (event.clientY - rect.top) * 180 / rect.height].join(' ');
+  }
+  return <div className="practice-question-card">
+    <svg viewBox="0 0 300 180" preserveAspectRatio="none" className="trace-pad" aria-label={'用手指描寫 ' + symbol}
+      onPointerDown={e => {
+        if (done || pointer.current !== null) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        pointer.current = e.pointerId;
+        const p = point(e);
+        setStrokes(previous => [...previous, 'M' + p]);
+      }}
+      onPointerMove={e => {
+        if (done || pointer.current !== e.pointerId) return;
+        const p = point(e);
+        setStrokes(previous => [...previous.slice(0, -1), previous[previous.length - 1] + ' L' + p]);
+        setHasStroke(true);
+      }}
+      onPointerUp={() => { pointer.current = null; }} onPointerCancel={() => { pointer.current = null; }}>
+      <text x="150" y="137" textAnchor="middle" fontSize="137" fill="#a6bdd3">{symbol}</text>
+      {strokes.map((d, i) => <path key={i} d={d} fill="none" stroke="#315ec6" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />)}
+    </svg>
+    <div className="flex flex-wrap justify-center gap-3">
+      <button type="button" className="practice-listen-btn" disabled={done || !strokes.length}
+        onClick={() => { setStrokes([]); setHasStroke(false); }}>重新描寫</button>
+      <button type="button" className="practice-listen-btn" disabled={done || !hasStroke} onClick={onDone}>描好了</button>
+    </div>
+  </div>;
+}

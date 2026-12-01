@@ -66,37 +66,18 @@ export default function ParentCardsPage() {
   const [inventory, setInventory] = useState<InventoryRow[]>([]);
   const [children, setChildren] = useState<DashboardChild[]>([]);
   const [selectedChildId, setSelectedChildId] = useState<string>('');
-  const [loading, setLoading] = useState(true);
-  const [formState, formAction, isSubmitting] = useActionState<CardFormState, FormData>(createCard, null);
+  const [loading, setLoading] = useState(Boolean(supabase));
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
 
-  const canSave = !isSubmitting && !saving;
+
   const childParam = selectedChildId || null;
 
-  const wrappedDeleteCard = async (formData: FormData) => {
-    setSaving(true);
-    await deleteCard(null, formData);
-    setSaving(false);
-  };
-  const wrappedSetNextRewardCard = async (formData: FormData) => {
-    setSaving(true);
-    const result = await setNextRewardCard(null, formData);
-    setSaving(false);
-    if (result?.message) {
-      setAlertMessage(result.message);
-    }
-  };
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    if (!supabase) {
-      setLoading(false);
-      return;
-    }
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    if (!supabase) return;
 
     const [
       { data: cardsData },
@@ -108,17 +89,45 @@ export default function ParentCardsPage() {
       supabase.from('children').select('id, name').order('created_at', { ascending: true })
     ]);
 
+    if (signal?.aborted) return;
     setAllCards((cardsData as CardRow[] | null) ?? []);
     setInventory((inventoryData as InventoryRow[] | null) ?? []);
     setChildren((childrenData as DashboardChild[] | null) ?? []);
-    if (!selectedChildId && (childrenData?.length ?? 0) > 0) {
-      setSelectedChildId((childrenData as DashboardChild[])[0].id);
-    }
+    setSelectedChildId(current => current || childrenData?.[0]?.id || '');
     setLoading(false);
-  }, [selectedChildId]);
+  }, []);
+
+  const [formState, formAction, isSubmitting] = useActionState<CardFormState, FormData>(async (state, data) => {
+    const result = await createCard(state, data);
+    if (result?.ok) {
+      setPreviewUrl(null);
+      setSelectedFile(null);
+      await refresh();
+    }
+    return result;
+  }, null);
+  const canSave = !isSubmitting && !saving;
+
+  const wrappedDeleteCard = async (formData: FormData) => {
+    setSaving(true);
+    const result = await deleteCard(null, formData);
+    if (result?.ok) await refresh();
+    if (result?.message) setAlertMessage(result.message);
+    setSaving(false);
+  };
+  const wrappedSetNextRewardCard = async (formData: FormData) => {
+    setSaving(true);
+    const result = await setNextRewardCard(null, formData);
+    setSaving(false);
+    if (result?.message) {
+      setAlertMessage(result.message);
+    }
+  };
 
   useEffect(() => {
-    refresh();
+    const controller = new AbortController();
+    const frame = requestAnimationFrame(() => void refresh(controller.signal));
+    return () => { cancelAnimationFrame(frame); controller.abort(); };
   }, [refresh]);
 
   useEffect(() => {
@@ -167,7 +176,7 @@ export default function ParentCardsPage() {
           <label className={`${labelClass} block`}>
             卡片名稱
             <input
-              name="name"
+              name="name" required
               className={inputClass}
               placeholder="例如：紅色小車"
               disabled={isSubmitting || saving}
@@ -189,7 +198,7 @@ export default function ParentCardsPage() {
             )}
             {previewUrl && (
               <div className="mt-3 rounded-2xl overflow-hidden border border-blue-100 bg-white">
-                <img src={previewUrl} alt={selectedFile?.name ?? '預覷'} className="h-28 w-full object-cover" />
+                <img src={previewUrl} alt={selectedFile?.name ?? '卡片預覽'} className="h-28 w-full object-cover" />
               </div>
             )}
           </label>

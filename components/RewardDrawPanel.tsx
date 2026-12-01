@@ -1,6 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { deviceReward, DEVICE_PRACTICE } from '@/lib/game/device-rewards';
+import { useStoredValue } from '@/lib/game/use-stored-state';
+import { getTaipeiTodayString } from '@/lib/utils/timezone';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useActionState } from 'react';
@@ -48,7 +52,18 @@ export function RewardDrawPanel({ practiceRecordId, initialResult = null, onDraw
   const [drawResult, drawFormAction, isDrawing] = useActionState<RewardDrawResult | null, FormData>(drawDailyRewardFromState, initialResult);
   const [saveResult, saveFormAction, isSaving] = useActionState<SaveRewardResult | null, FormData>(saveDrawnRewardFromState, null);
 
-  const combinedDrawResult = (drawResult ?? initialResult) as RewardDrawResult | null;
+  const deviceDay = useStoredValue(DEVICE_PRACTICE);
+  const local = !isSupabaseConfigured || practiceRecordId?.startsWith('device-') || (!initialResult && !practiceRecordId && deviceDay === getTaipeiTodayString());
+  const [deviceResult, setDeviceResult] = useState<RewardDrawResult | null>(null);
+  useEffect(() => {
+    if (!local) return;
+    const frame = requestAnimationFrame(() => {
+      try { setDeviceResult(deviceReward(false)); }
+      catch { setDeviceResult({ ok: false, message: '請允許瀏覽器儲存遊戲進度。' }); }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [local, deviceDay]);
+  const combinedDrawResult = local ? deviceResult : (drawResult ?? initialResult) as RewardDrawResult | null;
   const card = saveResult?.card ?? combinedDrawResult?.card;
   const drawLogId = combinedDrawResult?.draw_log_id;
   const saved = Boolean((combinedDrawResult?.saved_to_inventory || saveResult?.saved_to_inventory));
@@ -56,7 +71,7 @@ export function RewardDrawPanel({ practiceRecordId, initialResult = null, onDraw
 
   const isFreshDraw = Boolean(combinedDrawResult?.drawn_now && combinedDrawResult?.ok);
   const isAlreadyDrawn = Boolean(combinedDrawResult?.ok && !combinedDrawResult?.drawn_now);
-  const isPending = !combinedDrawResult;
+
   const isDrawError = Boolean(errorMessage);
 
   useEffect(() => {
@@ -89,14 +104,6 @@ export function RewardDrawPanel({ practiceRecordId, initialResult = null, onDraw
     );
   }
 
-  if (isPending) {
-    return (
-      <section className="kid-reward-stage relative flex min-h-[auto] flex-col items-center justify-center overflow-hidden p-4 pb-[calc(env(safe-area-inset-bottom)+156px)] text-center">
-        <p className="text-base font-bold text-[#5f6f89]">載入今天的獎勵中...</p>
-      </section>
-    );
-  }
-
   if (card || isAlreadyDrawn || isFreshDraw || saved) {
     return (
       <section className="kid-reward-stage relative flex min-h-[auto] flex-col overflow-hidden p-4 pb-[calc(env(safe-area-inset-bottom)+156px)] text-center">
@@ -118,7 +125,7 @@ export function RewardDrawPanel({ practiceRecordId, initialResult = null, onDraw
                   {getCardImageUrl(card) ? (
                     <Image src={getCardImageUrl(card)!} alt={getRewardCardDisplayName(card)} fill className="object-contain" sizes="260px" unoptimized />
                   ) : (
-                    buildCardPlaceholder(getRewardCardDisplayName(card))
+                    card.id.startsWith('device-') ? <span className="grid h-full place-items-center bg-amber-50 text-8xl" aria-label={card.name}>{card.description}</span> : buildCardPlaceholder(getRewardCardDisplayName(card))
                   )}
                 </div>
               </div>
@@ -126,7 +133,7 @@ export function RewardDrawPanel({ practiceRecordId, initialResult = null, onDraw
               <div className="rounded-[34px] bg-white p-8 text-6xl shadow-sm">?</div>
             )}
             <p className="mt-5 text-base font-black leading-relaxed text-[#5f6f89]">
-              {saved ? '收藏成功！這是你今天找到的新朋友。' : saveResult?.message ?? combinedDrawResult?.message}
+              {saved ? `收藏成功！你找到了${card ? getRewardCardDisplayName(card) : '新朋友'}。` : saveResult?.message ?? combinedDrawResult?.message}
             </p>
 
             {isFreshDraw && card ? (
@@ -136,7 +143,7 @@ export function RewardDrawPanel({ practiceRecordId, initialResult = null, onDraw
                     小光獸說：哇！這麼厲害的朋友！快把它收進你的星星圖鑑吧！
                   </p>
                 )}
-                {!card.rarity || !['rare', 'super_rare', 'legendary'].includes(card.rarity.toLowerCase()) && (
+                {(!card.rarity || !['rare', 'super_rare', 'legendary'].includes(card.rarity.toLowerCase())) && (
                   <p className="mt-3 rounded-[24px] bg-[#fff7e6] px-4 py-3 text-left text-sm font-bold leading-relaxed text-[#8c6b1a] shadow-sm">
                     小光獸說：這張新朋友看起來好特別，快把它收進你的星星圖鑑吧！
                   </p>
@@ -176,7 +183,10 @@ export function RewardDrawPanel({ practiceRecordId, initialResult = null, onDraw
       <p className="relative z-10 mt-5 rounded-full bg-[#e9f4ff] px-4 py-2 text-sm font-black text-[#1766e6]">恭喜完成今天練習</p>
       <h1 className="relative z-10 mt-3 text-[30px] font-black leading-tight text-[#172033]">打開小禮物</h1>
       <p className="relative z-10 mt-3 text-base font-bold leading-relaxed text-[#5f6f89]">按一下小禮物，翻出今天抽到的收藏卡。</p>
-      <form action={drawFormAction} className="relative z-10 mt-5 w-full space-y-3" onSubmit={() => onDrawStart?.()}>
+      <form action={local ? () => {
+        try { setDeviceResult(deviceReward(true)); }
+        catch { setDeviceResult({ ok: false, message: '這張卡還沒存好，請允許瀏覽器儲存後再試。' }); }
+      } : drawFormAction} className="relative z-10 mt-5 w-full space-y-3" onSubmit={() => onDrawStart?.()}>
         {practiceRecordId ? <input type="hidden" name="practice_record_id" value={practiceRecordId} /> : null}
         <button
           type="submit"

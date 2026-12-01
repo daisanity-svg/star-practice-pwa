@@ -1,5 +1,8 @@
 'use client';
 
+import { useStoredValue } from '@/lib/game/use-stored-state';
+import { migrateGameState, GAME_STATE_KEY } from '@/lib/game/state';
+
 import Link from 'next/link';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
@@ -31,7 +34,7 @@ export function CompanionBar({ title, rightLabel, backHref, backLabel = '地圖'
   const isRoot = pathname === '/';
   const showBack = backHref && !isRoot;
 
-  const game = loadGameState();
+  const game = migrateGameState(useStoredValue(GAME_STATE_KEY));
   const tierName = game ? petTierName(game.growthLevel) : '小光獸';
   const petLabel =
     title ??

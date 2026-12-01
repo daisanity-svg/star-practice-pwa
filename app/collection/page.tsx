@@ -1,11 +1,15 @@
 'use client';
 
+import { useStoredValue } from '@/lib/game/use-stored-state';
+import { migrateGameState, GAME_STATE_KEY } from '@/lib/game/state';
+
 import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { KidBottomNav } from '@/components/KidBottomNav';
 import { CompanionBar } from '@/components/CompanionBar';
 import { PhoneFrame } from '@/components/PhoneFrame';
 import { getRewardCardDisplayName } from '@/lib/cards/display';
+import { getDeviceInventory } from '@/lib/game/device-rewards';
 import { getChildInventory } from '@/lib/data/rewards';
 import { loadGameState, addBossWin } from '@/lib/game/state';
 import type { ChildCardInventoryItem, RewardCard } from '@/lib/types';
@@ -29,7 +33,7 @@ function formatDate(value?: string | null) {
 }
 
 function BossVictoryPlaceholder() {
-  const state = loadGameState();
+  const state = migrateGameState(useStoredValue(GAME_STATE_KEY));
   const wins = state.bossWins || 0;
   return (
     <div className="rounded-[26px] bg-white/80 p-5 text-center shadow-sm">
@@ -53,7 +57,9 @@ export default function CollectionPage() {
       const rows: CollectionCardRow[] = (items as CollectionCardRow[]).filter(
         (item) => item && item.card && item.card.id
       );
-      setInventory(rows);
+      let local: CollectionCardRow[] = [];
+      try { local = getDeviceInventory().filter((row): row is CollectionCardRow & ChildCardInventoryItem => Boolean(row.card)); } catch {}
+      setInventory([...rows, ...local]);
       setLoading(false);
     });
     return () => {
@@ -162,7 +168,7 @@ export default function CollectionPage() {
                     {imageUrl ? (
                       <img src={imageUrl} alt={displayName} className="aspect-[3/4] w-full object-contain" />
                     ) : (
-                      <span className="kid-card-placeholder" aria-label={displayName} />
+                      card.id.startsWith('device-') ? <span className="grid aspect-[3/4] place-items-center bg-amber-50 text-6xl" aria-label={displayName}>{card.description}</span> : <span className="kid-card-placeholder" aria-label={displayName} />
                     )}
                     <p className="truncate px-2 py-2 text-center text-sm font-black text-[#172033]">
                       {displayName}

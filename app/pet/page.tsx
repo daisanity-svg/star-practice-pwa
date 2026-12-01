@@ -1,5 +1,8 @@
 'use client';
 
+import { useStoredValue } from '@/lib/game/use-stored-state';
+import { migrateGameState, GAME_STATE_KEY } from '@/lib/game/state';
+
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PhoneFrame } from '@/components/PhoneFrame';
@@ -36,7 +39,7 @@ const MOOD_COLORS: Record<PetMood, string> = {
 
 export default function PetPage() {
   const router = useRouter();
-  const [game, setGame] = useState<GameState | null>(() => loadGameState());
+  const game = migrateGameState(useStoredValue(GAME_STATE_KEY));
   const [feedback, setFeedback] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [petBounce, setPetBounce] = useState(false);
@@ -47,7 +50,7 @@ export default function PetPage() {
       ? '幼光獸'
       : '守護小光獸';
 
-  const refresh = () => setGame(loadGameState());
+
 
   const showFeedback = (msg: string) => {
     setFeedback(msg);
@@ -69,7 +72,7 @@ export default function PetPage() {
     const before = game.growthLevel;
     feedPet();
     setPetMood('happy');
-    refresh();
+
     triggerPetBounce();
     const updated = loadGameState();
     const leveled = updated.growthLevel > before;
@@ -92,7 +95,7 @@ export default function PetPage() {
     const before = game.intimacyLevel;
     playWithPet();
     setPetMood('excited');
-    refresh();
+
     triggerPetBounce();
     const updated = loadGameState();
     const leveled = updated.intimacyLevel > before;

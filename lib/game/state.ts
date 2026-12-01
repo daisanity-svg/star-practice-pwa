@@ -1,3 +1,5 @@
+import { getTaipeiTodayString } from '@/lib/utils/timezone';
+
 export const GAME_STATE_KEY = 'star-game-v5-state';
 
 export type PetMood = 'happy' | 'curious' | 'sleepy' | 'excited';
@@ -76,6 +78,7 @@ export function saveGameState(state: GameState): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(GAME_STATE_KEY, JSON.stringify({ ...state, stateVersion: 5 }));
+    window.dispatchEvent(new Event('star-progress'));
   } catch {
     // ignore
   }
@@ -139,7 +142,7 @@ export function unlockWorld(worldId: string): GameState {
 
 export function incrementPracticeCount(): GameState {
   const state = loadGameState();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTaipeiTodayString();
   const updated =
     state.lastPracticeDate === today
       ? { ...state, todayPracticeCount: state.todayPracticeCount + 1 }
@@ -207,14 +210,14 @@ export function playWithPet(): GameState {
 
 export function recordDraw(): GameState {
   const state = loadGameState();
-  const updated = { ...state, lastDrawDate: new Date().toISOString().slice(0, 10) };
+  const updated = { ...state, lastDrawDate: getTaipeiTodayString() };
   saveGameState(updated);
   return updated;
 }
 
 export function canDrawToday(state: GameState): boolean {
   if (!state.lastDrawDate) return true;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTaipeiTodayString();
   return state.lastDrawDate !== today;
 }
 

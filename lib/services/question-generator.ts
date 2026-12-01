@@ -417,7 +417,7 @@ export async function ensureTodayQuestions(): Promise<GeneratedQuestion[]> {
 
   await ensureCoreLearningItems();
   const source = await fetchGenerationSource(childId);
-  if (!source.items.length) return [];
+  if (!source.items.length) throw new Error('沒有可用的學習項目');
 
   const recentMemory = await fetchRecentQuestionMemory(childId);
   const lastKeyword = recentMemory.recentKeywords[0];
@@ -450,13 +450,12 @@ export async function ensureTodayQuestions(): Promise<GeneratedQuestion[]> {
     recentPromptTexts: recentMemory.promptTexts
   });
 
-  if (!rows.length) return [];
+  if (!rows.length) throw new Error('無法產生有效題目');
 
   const { error } = await supabase!.from('generated_questions').insert(rows);
 
   if (error) {
-    console.error('Failed to auto-generate daily questions', error);
-    return [];
+    throw new Error('無法儲存本次題目');
   }
 
   return getPendingQuestions(plan.id);

@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { KidButton } from '@/components/KidButton';
-import { damageBoss } from '@/lib/actions/map';
+import { completeAdventureNode, BOSS_NODES } from '@/lib/actions/map';
 import { addEnergy, addStars, addBossWin } from '@/lib/game/state';
-import { completeBossNode } from '@/lib/actions/map';
+
 
 type Choice = {
   questionId: string;
@@ -90,74 +90,57 @@ export function BossBattle({ nodeIndex = 2, returnTo = '/reward' }: BossBattlePr
   const [selected, setSelected] = useState<string | null>(null);
   const [victory, setVictory] = useState(false);
   const [finished, setFinished] = useState(false);
-  const timerRef = useRef<number | null>(null);
-  const finishedRef = useRef(finished);
-
-  useEffect(() => {
-    finishedRef.current = finished;
-  }, [finished]);
-
+  const locked = useRef(false);
   const question = DEMO_BOSS_QUESTIONS[currentIndex];
 
-  const handleTimeout = useCallback(() => {
-    if (finishedRef.current) return;
-    setSelected(null);
-    setCurrentIndex((i) => {
-      const next = Math.min(i + 1, DEMO_BOSS_QUESTIONS.length - 1);
-      if (next >= DEMO_BOSS_QUESTIONS.length - 1 && timerRef.current) {
-        clearInterval(timerRef.current);
-        setFinished(true);
-      }
-      return next;
-    });
-    setTimeLeft(QUESTION_TIME_LIMIT);
-  }, []);
-
-  function handleSelect(option: string) {
-    if (finished || victory || selected) return;
-    const spent = (QUESTION_TIME_LIMIT - timeLeft) * 1000;
-    setSelected(option);
-    const correct = option === question.correct;
-    if (correct) {
-      try { addEnergy(1); } catch {}
-      const damage = 25 + (spent < QUICK_BONUS_THRESHOLD * 1000 ? 5 : 0);
-      const nextHp = Math.max(0, hp - damage);
-      setHp(nextHp);
-      if (nextHp <= 0) {
-        setVictory(true);
-        if (timerRef.current) clearInterval(timerRef.current);
-        damageBoss(nodeIndex, BOSS_TOTAL_HP);
-        const isQuick = spent < QUICK_BONUS_THRESHOLD * 1000;
-        try {
-          addStars(isQuick ? 3 : 2);
-          if (isQuick) addEnergy(1);
-          addBossWin();
-          completeBossNode(nodeIndex);
-        } catch {}
-      }
+  const advance = useCallback(() => {
+    if (currentIndex + 1 >= DEMO_BOSS_QUESTIONS.length) {
+      setFinished(true);
+      return;
     }
-    setTimeout(() => {
-      handleTimeout();
-    }, correct && spent < QUICK_BONUS_THRESHOLD * 1000 ? 800 : 600);
-  }
+    setCurrentIndex(currentIndex + 1);
+    setSelected(null);
+    setTimeLeft(QUESTION_TIME_LIMIT);
+    locked.current = false;
+  }, [currentIndex]);
 
   useEffect(() => {
     if (victory || finished) return;
-    timerRef.current = window.setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 0.1) {
-          clearInterval(timerRef.current!);
-          handleTimeout();
-          return 0;
-        }
-        return Number((prev - 0.1).toFixed(1));
-      });
+    if (selected !== null) {
+      const feedback = window.setTimeout(advance, 650);
+      return () => window.clearTimeout(feedback);
+    }
+    const deadline = performance.now() + QUESTION_TIME_LIMIT * 1000;
+    const timer = window.setInterval(() => {
+      if (locked.current) return;
+      const remaining = Math.max(0, (deadline - performance.now()) / 1000);
+      setTimeLeft(remaining);
+      if (remaining === 0) {
+        locked.current = true;
+        window.clearInterval(timer);
+        advance();
+      }
     }, 100);
+    return () => window.clearInterval(timer);
+  }, [advance, selected, victory, finished]);
 
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [victory, finished, handleTimeout]);
+  function handleSelect(option: string) {
+    if (locked.current || finished || victory) return;
+    locked.current = true;
+    setSelected(option);
+    if (option !== question.correct) return;
+    addEnergy(1);
+    const quick = QUESTION_TIME_LIMIT - timeLeft < QUICK_BONUS_THRESHOLD;
+    const nextHp = Math.max(0, hp - (quick ? 30 : 25));
+    setHp(nextHp);
+    if (nextHp > 0) return;
+    setVictory(true);
+    if (BOSS_NODES.has(nodeIndex) && completeAdventureNode(nodeIndex)) {
+      addStars(quick ? 3 : 2);
+      if (quick) addEnergy(1);
+      addBossWin();
+    }
+  }
 
   const timerPercent = (timeLeft / QUESTION_TIME_LIMIT) * 100;
 
@@ -226,9 +209,9 @@ export function BossBattle({ nodeIndex = 2, returnTo = '/reward' }: BossBattlePr
         <div className="boss-result-card is-win">
           <div className="boss-orb boss-orb-win" aria-hidden="true" />
           <h2 className="boss-result-title">Boss 被打敗了！</h2>
-          <p className="boss-result-body">小光獸幫你抵擋了攻擊，快去打開今天的驚喜吧。</p>
+          <p className="boss-result-body">小光獸和你一起完成了挑戰！</p>
           <button type="button" onClick={() => router.push(returnTo)} className="kid-cta">
-            前往獎勵
+            {returnTo === '/adventure' ? '繼續冒險' : '前往獎勵'}
           </button>
         </div>
       ) : null}

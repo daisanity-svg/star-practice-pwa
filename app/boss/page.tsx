@@ -11,7 +11,7 @@ function BossContent() {
   const searchParams = useSearchParams();
   const nodeIndex = Number(searchParams.get('nodeIndex') ?? '2');
   const practiceRecordId = searchParams.get('practice_record_id') ?? undefined;
-  const returnTo = practiceRecordId ? `/reward?practice_record_id=${practiceRecordId}` : '/reward';
+  const returnTo = practiceRecordId ? `/reward?practice_record_id=${practiceRecordId}` : '/adventure';
 
   return (
     <PhoneFrame>

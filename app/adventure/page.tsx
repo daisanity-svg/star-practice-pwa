@@ -1,17 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
-import { useRouter } from 'next/navigation';
 import { PhoneFrame } from '@/components/PhoneFrame';
 import { KidBottomNav } from '@/components/KidBottomNav';
 import { CompanionBar } from '@/components/CompanionBar';
 import { KidButton } from '@/components/KidButton';
-import { getMapProgress, completeAdventureNode, completeBossNode, MapProgress } from '@/lib/actions/map';
-
-const NODE_COUNT = 10;
-const BOSS_NODES = new Set([2, 5, 8]); // 0-based: nodes 3, 6, 9
+import { NODE_COUNT, BOSS_NODES, STORAGE_KEY, readMap, type MapProgress } from '@/lib/actions/map';
+import { useStoredValue } from '@/lib/game/use-stored-state';
+import { AdventureMatch } from '@/components/AdventureMatch';
 
 function nodeLabel(index: number) {
   if (index === 0) return '出發點';
@@ -32,23 +30,19 @@ function getNodeStatus(index: number, progress: MapProgress): NodeStatus {
   return 'locked';
 }
 
-function getInitialProgress(): MapProgress {
-  return getMapProgress();
-}
-
 export default function AdventurePage() {
-  const router = useRouter();
-  const [progress, setProgress] = useState<MapProgress>(getInitialProgress);
+  const progress = readMap(useStoredValue(STORAGE_KEY));
+  const [playing, setPlaying] = useState<number | null>(null);
 
   const nodes = Array.from({ length: NODE_COUNT }, (_, i) => i);
 
   return (
     <PhoneFrame>
       <CompanionBar title="冒險地圖" backHref="/" backLabel="首頁" rightLabel={`${progress.completed.length} / ${NODE_COUNT}`} />
-      <section className="adventure-stage">
+      {playing !== null && playing === progress.current ? <AdventureMatch key={playing} index={playing} onLeave={() => setPlaying(null)} /> : <section className="adventure-stage">
         <div className="adventure-header">
           <h1 className="adventure-title">冒險地圖</h1>
-          <p className="adventure-sub">練習完成關卡，打敗 Boss，蒐集星星卡片</p>
+          <p className="adventure-sub">找到三對朋友，就能前進一站。</p>
         </div>
 
         <div className="adventure-route">
@@ -94,9 +88,7 @@ export default function AdventurePage() {
                         <button
                           type="button"
                           onClick={() => {
-                            const next = completeAdventureNode(progress.current);
-                            setProgress(next);
-                            router.push('/practice');
+                            setPlaying(index);
                           }}
                           className="kid-cta adventure-cta"
                         >
@@ -112,11 +104,12 @@ export default function AdventurePage() {
         </div>
 
         <div className="adventure-footer">
+          {progress.current === NODE_COUNT && <p>十關都完成了！</p>}
           <KidButton href="/" tone="white">
             回首頁
           </KidButton>
         </div>
-      </section>
+      </section>}
       <KidBottomNav />
     </PhoneFrame>
   );

@@ -1,25 +1,22 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { TracingPad } from './TracingPad';
+import { finishDevicePractice } from '@/lib/game/device-rewards';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { completePracticeSession } from '@/lib/actions/practice';
 import type { GeneratedQuestion, SubmittedPracticeAnswer } from '@/lib/types';
 import { KidButton } from '@/components/KidButton';
 import {
-  loadGameState,
-  saveGameState,
   addStars,
   addEnergy,
   setPetMood,
   incrementPracticeCount,
-  type GameState,
 } from '@/lib/game/state';
 
 type PracticeRunnerProps = {
   questions: GeneratedQuestion[];
-  practiceMode?: 'test' | 'production';
 };
 
 type CompletionStats = {
@@ -62,8 +59,9 @@ function encouragement(question: GeneratedQuestion) {
   return `${keyword} 的朋友是 ${target}`;
 }
 
-export function PracticeRunner({ questions, practiceMode = 'production' }: PracticeRunnerProps) {
-  const router = useRouter();
+export function PracticeRunner({ questions }: PracticeRunnerProps) {
+  const deviceMode = questions[0]?.child_id === 'demo-child';
+  const [firstMistake, setFirstMistake] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [answers, setAnswers] = useState<SubmittedPracticeAnswer[]>([]);
@@ -88,13 +86,17 @@ export function PracticeRunner({ questions, practiceMode = 'production' }: Pract
     ctaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [selectedAnswer]);
 
+  const perfect = Boolean(practiceRecordId && completionStats && completionStats.total === completionStats.correct);
   useEffect(() => {
-    if (!isCompleting || !practiceRecordId) return;
-    const timer = setTimeout(() => {
-      router.push(`/boss?practice_record_id=${practiceRecordId}`);
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, [isCompleting, practiceRecordId, router]);
+    if (!perfect) return;
+    void import('canvas-confetti').then(({ default: celebrate }) => celebrate({
+      disableForReducedMotion: true,
+      particleCount: 80,
+      spread: 70,
+      origin: { y: 0.8 },
+      colors: ['#ffd95a', '#ffb800', '#ffffff', '#2387f7']
+    }));
+  }, [perfect]);
 
   function speakQuestion() {
     if (!current || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -126,7 +128,8 @@ export function PracticeRunner({ questions, practiceMode = 'production' }: Pract
   }
 
   function handleSelect(option: string) {
-    if (answeredCurrent || practiceRecordId || isCompleting || completionStartedRef.current) return;
+    if (currentIsCorrect || practiceRecordId || isCompleting || completionStartedRef.current) return;
+    if (!isAnswerCorrect(current, option) && !firstMistake) setFirstMistake(option);
     setSelectedAnswer(option);
   }
 
@@ -138,15 +141,16 @@ export function PracticeRunner({ questions, practiceMode = 'production' }: Pract
   function goNext() {
     if (!selectedAnswer || isCompleting || completionStartedRef.current) return;
 
-    const answer = buildAnswer(selectedAnswer, isTracingQuestion(current) ? true : undefined);
+    const answer = buildAnswer(firstMistake ?? selectedAnswer, firstMistake ? false : isTracingQuestion(current) ? true : undefined);
     const nextAnswers = [...answers, answer];
 
     // V5: 每完成一題 +1 能量
-    try { addEnergy(1); } catch {}
 
-    setAnswers(nextAnswers);
 
     if (currentIndex < questions.length - 1) {
+      addEnergy(1);
+      setAnswers(nextAnswers);
+      setFirstMistake(null);
       setSelectedAnswer(null);
       setCurrentIndex((value) => value + 1);
       setQuestionStartedAt(Date.now());
@@ -161,22 +165,29 @@ export function PracticeRunner({ questions, practiceMode = 'production' }: Pract
     setCompletionStats({ total: nextAnswers.length, correct, wrong });
 
     startTransition(async () => {
-      const result = await completePracticeSession(nextAnswers);
-      setCompletionMessage(result.message);
-      if (result.ok && result.practice_record_id) {
-        setPracticeRecordId(result.practice_record_id);
-        try {
-          // V5: 每完成一輪練習 +2 星星幣
-          addStars(2);
-          incrementPracticeCount();
-          setPetMood('happy');
-        } catch {
-          // Game state is best-effort; ignore storage errors.
+      try {
+        const result = deviceMode ? { ok: true, practice_record_id: finishDevicePractice(), message: '本機練習已儲存。' } : await completePracticeSession(nextAnswers);
+        setCompletionMessage(result.message);
+        if (result.ok && result.practice_record_id) {
+          setPracticeRecordId(result.practice_record_id);
+          try {
+            // V5: 每完成一輪練習 +2 星星幣
+            addEnergy(1);
+            addStars(2);
+            incrementPracticeCount();
+            setPetMood('happy');
+          } catch {
+            // Game state is best-effort; ignore storage errors.
+          }
+        } else {
+          completionStartedRef.current = false;
+          setCompletionError(result.message || '練習完成資料儲存失敗，請再試一次。');
+          setIsCompleting(false);
         }
-      } else {
+      } catch {
         completionStartedRef.current = false;
-        setCompletionError(result.message || '練習完成資料儲存失敗，請再試一次。');
         setIsCompleting(false);
+        setCompletionError('這次練習還沒存好，請再按一次。');
       }
     });
   }
@@ -189,7 +200,7 @@ export function PracticeRunner({ questions, practiceMode = 'production' }: Pract
         <h1 className="practice-title">今天完成囉</h1>
         <p className="practice-subtitle">明天會有新的字母朋友。</p>
         <div className="practice-actions">
-          <KidButton href="/reward" tone="sky">看收納包</KidButton>
+          <KidButton href="/reward" tone="sky">看今日獎勵</KidButton>
           <KidButton href="/parent/dashboard" tone="white">家長後台</KidButton>
         </div>
       </section>
@@ -201,19 +212,6 @@ export function PracticeRunner({ questions, practiceMode = 'production' }: Pract
     const correct = completionStats?.correct ?? 0;
     const total = completionStats?.total ?? questions.length;
     const allCorrect = correct === total && total > 0;
-
-    useEffect(() => {
-      if (allCorrect) {
-        import('canvas-confetti').then((mod) => {
-          mod.default({
-            particleCount: 80,
-            spread: 70,
-            origin: { y: 0.8 },
-            colors: ['#ffd95a', '#ffb800', '#ffffff', '#2387f7']
-          });
-        });
-      }
-    }, [allCorrect]);
 
     return (
       <section className="practice-empty-card practice-complete-card" style={{ paddingBottom: 'max(24px, calc(env(safe-area-inset-bottom) + 20px))' }}>
@@ -252,10 +250,10 @@ export function PracticeRunner({ questions, practiceMode = 'production' }: Pract
       <div className="practice-mission-card">
         <div className="practice-mission-header">
           <div>
-            <p className="practice-mission-label">找朋友任務</p>
+            <p className="practice-mission-label">{deviceMode ? '本機練習・進度存於此裝置' : '找朋友任務'}</p>
             <h2 className="practice-mission-title">{shortModeLabel(current)}</h2>
           </div>
-          <div className="practice-level-badge">第 {currentIndex + 1} 關</div>
+          <div className="practice-level-badge">第 {currentIndex + 1} 題</div>
         </div>
         <div className="practice-progress-track">
           <div className="practice-progress-fill" style={{ width: `${progressPercent}%` }} />
@@ -279,19 +277,7 @@ export function PracticeRunner({ questions, practiceMode = 'production' }: Pract
       </div>
 
       {isTracingQuestion(current) ? (
-        <div className="practice-trace-card">
-          <div className="practice-trace-area">
-            <span className="practice-trace-tag">用手指描</span>
-            <span className="practice-trace-text">{current.learning_item?.content ?? current.correct_answer[0]}</span>
-          </div>
-          <button
-            type="button"
-            onClick={handleTracingDone}
-            className={`practice-trace-btn ${answeredCurrent ? 'is-done' : ''}`}
-          >
-            {answeredCurrent ? '完成了！' : '我認識了'}
-          </button>
-        </div>
+        <TracingPad key={current.id} symbol={current.learning_item?.content ?? current.correct_answer[0]} done={answeredCurrent} onDone={handleTracingDone} />
       ) : (
         <div className="practice-options-grid">
           {current.options.map((option) => {
@@ -328,7 +314,7 @@ export function PracticeRunner({ questions, practiceMode = 'production' }: Pract
         </div>
       ) : null}
 
-      {answeredCurrent ? (
+      {answeredCurrent && (currentIsCorrect || isTracingQuestion(current)) ? (
         <div className={`practice-next-wrap`}>
           <button
             ref={ctaRef}
