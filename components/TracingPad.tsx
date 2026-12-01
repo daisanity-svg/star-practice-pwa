@@ -10,6 +10,15 @@ export function TracingPad({ symbol, onDone, done }: { symbol: string; onDone: (
     const rect = event.currentTarget.getBoundingClientRect();
     return [(event.clientX - rect.left) * 300 / rect.width, (event.clientY - rect.top) * 180 / rect.height].join(' ');
   }
+  function clearPad() {
+    setStrokes([]);
+    setHasStroke(false);
+  }
+  function finishTouch(event: PointerEvent<HTMLButtonElement>, action: () => void) {
+    if (event.pointerType !== 'touch') return;
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    if (hit && event.currentTarget.contains(hit)) action();
+  }
   return <div className="practice-question-card">
     <svg viewBox="0 0 300 180" preserveAspectRatio="none" className="trace-pad" aria-label={'用手指描寫 ' + symbol}
       onPointerDown={e => {
@@ -31,8 +40,8 @@ export function TracingPad({ symbol, onDone, done }: { symbol: string; onDone: (
     </svg>
     <div className="flex flex-wrap justify-center gap-3">
       <button type="button" className="practice-listen-btn" disabled={done || !strokes.length}
-        onClick={() => { setStrokes([]); setHasStroke(false); }}>重新描寫</button>
-      <button type="button" className="practice-listen-btn" disabled={done || !hasStroke} onClick={onDone}>描好了</button>
+        onPointerUp={e => finishTouch(e, clearPad)} onClick={clearPad}>重新描寫</button>
+      <button type="button" className="practice-listen-btn" disabled={done || !hasStroke} onPointerUp={e => finishTouch(e, onDone)} onClick={onDone}>描好了</button>
     </div>
   </div>;
 }
