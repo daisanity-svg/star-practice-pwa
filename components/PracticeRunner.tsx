@@ -47,11 +47,28 @@ export function PracticeRunner(){
   if(finished)return <section className="paper centered"><div className="pet-portrait"><PetAvatar growthLevel={game.growthLevel}/></div><h1>今天又一起走了一段！</h1>
     <p>完成五個任務 · 5 能量 · 2 星星幣</p>{cardReady&&<Link className="sun-btn" href="/reward">打開今天的卡片</Link>}
     <Link href="/pet" className="leaf-btn">回家餵小光獸</Link><button className="soft-btn" onClick={begin}>再玩一輪</button></section>;
-  return <section className="practice-stage"><div className="lesson-line"><PetAvatar growthLevel={game.growthLevel}/><strong>一起找朋友</strong><span>第 {round.index+1} / 5 題</span></div>
-    <div className="practice-question-card"><h1 className="practice-question-text">{q.question_text}</h1>
-    {round.settings.repeat&&<button className="practice-listen-btn" onClick={()=>say(q.memory_hook?.keyword??target,q.learning_item?.type.includes('english')?'en-US':'zh-TW')}>再聽一次</button>}
-    {round.missed && round.settings.hint && <p aria-live="polite">{q.memory_hook?.sentence}</p>}</div>
-    {trace?<TracingPad key={q.id} symbol={target} done={correct} onDone={()=>choose(target)}/>:<div className="practice-options-grid">{q.options.map(v=><button key={v} className={'practice-option '+(round.selected===v?(correct?'is-correct':'is-wrong'):'')} onClick={()=>choose(v)}>{v}</button>)}</div>}
-    {round.selected && <p className="feedback-line" role="status">{correct?'找到朋友了！':'再試一次，小光獸陪你。'}</p>}
-    {correct&&<button className="practice-next-btn" onClick={()=>void advance()} disabled={busy}>{round.index===4?'完成這一輪':'下一題'}</button>}<p role="alert">{error}</p></section>;
+  return <section className="lesson-play">
+    <div className="lesson-body">
+      <div className="lesson-line">
+        <PetAvatar growthLevel={game.growthLevel}/>
+        <strong>一起找朋友</strong>
+        <span>第 {round.index+1} / 5 題</span>
+      </div>
+      <div className="practice-question-card lesson-prompt">
+        <h1 className="practice-question-text">{q.question_text}</h1>
+        {round.settings.repeat && <button className="practice-listen-btn" onClick={()=>say(q.memory_hook?.keyword??target,q.learning_item?.type.includes('english')?'en-US':'zh-TW')}>再聽一次</button>}
+        {round.missed && round.settings.hint && <p aria-live="polite">{q.memory_hook?.sentence}</p>}
+      </div>
+      {trace
+        ? <TracingPad key={q.id} symbol={target} done={correct} onDone={()=>choose(target)}/>
+        : <div className="practice-options-grid">{q.options.map(v=>
+          <button key={v} className={'practice-option '+(round.selected===v?(correct?'is-correct':'is-wrong'):'')} onClick={()=>choose(v)}>{v}</button>
+        )}</div>}
+    </div>
+    <footer className="lesson-footer">
+      <p className="feedback-line" role="status">{round.selected && (correct?'找到朋友了！':'再試一次，小光獸陪你。')}</p>
+      {error && <p role="alert">{error}</p>}
+      <button className="practice-next-btn" disabled={!correct||busy} onClick={()=>void advance()}>{round.index===4?'完成這一輪':'下一題'}</button>
+    </footer>
+  </section>;
 }

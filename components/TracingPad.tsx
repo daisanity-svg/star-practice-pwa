@@ -8,8 +8,12 @@ export function TracingPad({ symbol, onDone, done }: { symbol: string; onDone: (
   const pointer = useRef<number | null>(null);
   const covered=useRef(new Set<string>());
   function point(event: PointerEvent<SVGSVGElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return [(event.clientX - rect.left) * 300 / rect.width, (event.clientY - rect.top) * 180 / rect.height].join(' ');
+    const svg = event.currentTarget;
+    const position = svg.createSVGPoint();
+    position.x = event.clientX;
+    position.y = event.clientY;
+    const local = position.matrixTransform(svg.getScreenCTM()!.inverse());
+    return [local.x, local.y].join(' ');
   }
   function clearPad() {
     covered.current.clear();
@@ -21,8 +25,8 @@ export function TracingPad({ symbol, onDone, done }: { symbol: string; onDone: (
     const hit = document.elementFromPoint(event.clientX, event.clientY);
     if (hit && event.currentTarget.contains(hit)) action();
   }
-  return <div className="practice-question-card">
-    <svg viewBox="0 0 300 180" preserveAspectRatio="none" className="trace-pad" aria-label={'用手指描寫 ' + symbol}
+  return <div className="practice-question-card lesson-tracing">
+    <svg viewBox="0 0 300 180" preserveAspectRatio="xMidYMid meet" className="trace-pad" aria-label={'用手指描寫 ' + symbol}
       onPointerDown={e => {
         if (done || pointer.current !== null) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -44,7 +48,7 @@ export function TracingPad({ symbol, onDone, done }: { symbol: string; onDone: (
       <text x="150" y="137" textAnchor="middle" fontSize="137" fill="#a6bdd3">{symbol}</text>
       {strokes.map((d, i) => <path key={i} d={d} fill="none" stroke="#315ec6" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />)}
     </svg>
-    <div className="flex flex-wrap justify-center gap-3">
+    <div className="trace-actions">
       <button type="button" className="practice-listen-btn" disabled={done || !strokes.length}
         onPointerUp={e => finishTouch(e, clearPad)} onClick={clearPad}>重新描寫</button>
       <button type="button" className="practice-listen-btn" disabled={done || !hasStroke} onPointerUp={e => finishTouch(e, onDone)} onClick={onDone}>描好了</button>
