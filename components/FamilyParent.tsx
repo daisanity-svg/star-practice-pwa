@@ -2,11 +2,12 @@
 import { useEffect,useState } from 'react';
 import Link from 'next/link';
 import { hasPin,unlockParent } from '@/lib/game/parent-pin';
-import { addFamilyCards,DEFAULT_DIFFICULTY,DIFFICULTY_KEY,difficulty,familyView,setCardChoice,stageTime,STAGES,toggleFamilyCard,type Difficulty,type FamilyCard,type FamilyView } from '@/lib/game/family';
+import { addFamilyCards,DEFAULT_DIFFICULTY,DIFFICULTY_KEY,difficulty,familyView,setCardChoice,restoreLocalPhoto,stageTime,STAGES,toggleFamilyCard,type Difficulty,type FamilyCard,type FamilyView } from '@/lib/game/family';
 import { loadGameState,petStage } from '@/lib/game/state';
 import { readMap,STORAGE_KEY } from '@/lib/actions/map';
 import { FamilyAccount } from './FamilyAccount';
 import { cloudOwner,changeGame } from '@/lib/game/family-cloud';
+import { importCardPhoto } from '@/lib/game/card-image';
 import { CardPhoto } from './CardPhoto';
 
 export function FamilyParent(){
@@ -38,6 +39,8 @@ function ParentDesk({lock}:{lock:()=>void}){
     try{await task();await refresh();setMessage(success);}
     catch(e){setMessage(e instanceof Error?e.message:'儲存失敗，請再試一次。');}finally{setBusy(false);}
   }
+  const owned = view?.cards.filter(c => c.obtained) ?? [];
+  const [repairId,setRepairId] = useState('');
   const pending=view?.cards.filter(c=>!c.obtained)??[];
   return <><FamilyAccount/><div className="paper status-summary">{view && <>
     <strong>今日完成 {view.today.rounds.length} 輪 · {view.today.card?'已領卡':'尚未領卡'}</strong>
@@ -51,11 +54,29 @@ function ParentDesk({lock}:{lock:()=>void}){
     <label>選擇圖片（可多張）<input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={async e=>{
       const files=Array.from(e.target.files??[]);e.target.value='';setMessage('');
       if(files.some(f=>!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>12*1024*1024)){setMessage('請選擇 12 MB 以內的 JPG、PNG 或 WebP 圖片。');return;}
-      const additions=files.map(f=>({id:crypto.randomUUID(),name:f.name.replace(/\.[^.]+$/,''),series,image:f,active:true,created:Date.now()}));
-      setDrafts(old=>[...old,...additions]);
+      try {
+        const additions = await Promise.all(files.map(async file => {
+          const baseName = file.name.replace(/\.[^.]+$/, '');
+          const automatic = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(baseName) || /^(?:IMG|DSC)[_-]?\d+$/i.test(baseName);
+          return {id:crypto.randomUUID(), name:automatic?'':baseName, series, image:await importCardPhoto(file), active:true, created:Date.now()};
+        }));
+        setDrafts(old=>[...old,...additions]);
+      } catch { setMessage('無法讀取其中一張照片，請重新選擇 JPG、PNG 或 WebP 原圖。'); }
     }}/></label>
-    {drafts.map((c,i)=><div className="card-edit" key={c.id}><CardPhoto card={c}/><label>卡名<input value={c.name} onChange={e=>setDrafts(old=>old.map((v,j)=>i===j?{...v,name:e.target.value}:v))}/></label><button onClick={()=>setDrafts(old=>old.filter(v=>v.id!==c.id))}>移除</button></div>)}
+    {drafts.map((c,i)=><div className="card-edit" key={c.id}><CardPhoto card={c}/><label>卡名<input required placeholder="請輸入孩子認得的卡名" value={c.name} onChange={e=>setDrafts(old=>old.map((v,j)=>i===j?{...v,name:e.target.value}:v))}/></label><button onClick={()=>setDrafts(old=>old.filter(v=>v.id!==c.id))}>移除</button></div>)}
     <button disabled={busy||!drafts.length||drafts.some(c=>!c.name.trim())} className="sun-btn" onClick={()=>void run(async()=>{await addFamilyCards(drafts.map(c=>({...c,name:c.name.trim(),series:series.trim()||'我的收藏'})));setDrafts([]);},'已放進待領區。')}>加入待領區</button></section>
+    {!cloudOwner() && owned.length > 0 && <details className="paper"><summary>修復已收藏的卡圖</summary>
+      <label>選擇收藏卡<select value={repairId || owned[0].id} onChange={e=>setRepairId(e.target.value)}>
+        {owned.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label>補上這張卡的原圖<input type="file" disabled={busy} accept="image/png,image/jpeg,image/webp" onChange={e=>{
+        const file=e.target.files?.[0];e.target.value='';
+        if(!file)return;
+        const id=repairId || owned[0].id;
+        void run(async()=>{
+          if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>12*1024*1024)throw Error('請選擇 12 MB 以內的 JPG、PNG 或 WebP 圖片。');
+          await restoreLocalPhoto(id,await importCardPhoto(file));
+        },'已更新原卡圖，領取日期與收藏保留。');
+      }}/></label></details>}
     <section className="paper"><h2>待領卡片</h2>{!pending.length && <p>先選一張孩子喜歡的圖片。</p>}{pending.map(c=><div className="card-edit" key={c.id}><CardPhoto card={c}/><div><strong>{c.name}</strong><p>{view?.next===c.id?'下一張先給這張':c.active?'可以領取':'已暫停'}</p><button disabled={busy||!c.active} onClick={()=>void run(()=>setCardChoice('next',c.id),'已指定。')}>指定下一張</button><button disabled={busy} onClick={()=>void run(()=>toggleFamilyCard(c.id),'已更新。')}>{c.active?'暫停':'啟用'}</button></div></div>)}</section></>:<section className="paper"><h2>練習及冒險難度</h2>
     <label>練習內容<select value={prefs.subject} onChange={e=>setPrefs({...prefs,subject:e.target.value as Difficulty['subject']})}><option value="mixed">注音和英文</option><option value="zhuyin">注音</option><option value="english">英文</option></select></label>
     <label>選項數<select value={prefs.choices} onChange={e=>setPrefs({...prefs,choices:+e.target.value})}>{[2,3,4].map(n=><option key={n}>{n}</option>)}</select></label>

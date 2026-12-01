@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { say } from '@/lib/game/lessons';
 
-export function ForestChallenge({ word, symbol, options, seconds, onWin }: {
-  word: string; symbol: string; options: string[]; seconds: number; onWin: () => void;
+import { FriendPicture } from './FriendPicture';
+import type { PictureId } from '@/lib/game/picture-friends';
+export function ForestChallenge({ word, symbol, options, seconds, onWin, picture }: {
+  picture?: PictureId; word: string; symbol: string; options: string[]; seconds: number; onWin: () => void;
 }) {
   const [phase, setPhase] = useState<'ready'|'voice'|'answer'|'retry'>('ready');
   const [remaining, setRemaining] = useState(seconds);
@@ -38,7 +40,7 @@ export function ForestChallenge({ word, symbol, options, seconds, onWin }: {
       if (alive.current) setPhase(p => p === 'voice' ? 'answer' : p);
     });
   }
-  return <div className="paper centered"><h2>「{word}」的開頭是哪一個？</h2>
+  return <div className="paper centered">{picture && <div className="challenge-picture"><FriendPicture id={picture}/></div>}<h2>「{word}」的開頭是哪一個？</h2>
     {phase === 'answer' ? <>
       <p>{seconds ? '剩下 ' + remaining + ' 秒' : '慢慢選，不限時'}</p>
       <div className="practice-options-grid">{options.map(option => <button key={option} className="practice-option" onClick={() => {

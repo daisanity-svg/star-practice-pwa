@@ -9,6 +9,8 @@ import { CompanionBar } from '@/components/CompanionBar';
 import { KidButton } from '@/components/KidButton';
 import { NODE_COUNT, BOSS_NODES, STORAGE_KEY, readMap, type MapProgress } from '@/lib/actions/map';
 import { useStoredValue } from '@/lib/game/use-stored-state';
+import { pictureFriends } from '@/lib/game/picture-friends';
+import { say } from '@/lib/game/lessons';
 import { AdventureMatch } from '@/components/AdventureMatch';
 
 import { STAGES } from '@/lib/game/family';
@@ -84,6 +86,8 @@ export default function AdventurePage() {
                         <button
                           type="button"
                           onClick={() => {
+                            const first = pictureFriends(index)[0];
+                            say(first.word, first.lang);
                             setPlaying(index);
                           }}
                           className="kid-cta adventure-cta"

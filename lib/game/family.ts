@@ -1,3 +1,4 @@
+import { readCardImage } from './card-image';
 import { cloudOwner,cloudAction,cloudView,uploadCloudCards } from './family-cloud';
 import { getTaipeiTodayString } from '@/lib/utils/timezone';
 
@@ -55,6 +56,23 @@ async function transaction<T>(mode: IDBTransactionMode, work: (tx: IDBTransactio
   try { const [value] = await Promise.all([work(tx),finished]); return value; }
   catch (error) { try { tx.abort(); } catch {} throw error; }
 }
+// Only the claimed card matching the reported photo filename and date is renamed.
+async function correctLocalCardName(cards: FamilyCard[]) {
+  const candidates = cards.filter(c => c.obtained === '2026-12-01' && /^[a-f0-9-]{36}$/i.test(c.name));
+  for (const card of candidates) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(card.name.toUpperCase()));
+    const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('');
+    if (fingerprint !== 'be68877b3f6ed817037c1badb95cb821c840a46ee88ffd7973ee92f83658fb75') continue;
+    await transaction('readwrite', async tx => {
+      const store = tx.objectStore('cards');
+      const current: FamilyCard | undefined = await get(store.get(card.id));
+      if (current?.name === card.name && current.obtained === card.obtained) {
+        await get(tx.objectStore('prefs').put({key:'card-name:'+card.id,value:'Tobot P'}));
+        card.name = 'Tobot P';
+      } else if (current) card.name = current.name;
+    });
+  }
+}
 export function familyView() {
   if(cloudOwner())return cloudView();
   const date = dayKey();
@@ -62,13 +80,27 @@ export function familyView() {
     const cards: FamilyCard[] = await get(tx.objectStore('cards').getAll());
     const day: Day = await get(tx.objectStore('days').get(date)) ?? freshDay(date);
     const prefs: Choice[] = await get(tx.objectStore('prefs').getAll());
+    const names = new Map(prefs.map(p => [p.key, p.value]));
+    for (const card of cards) card.name = names.get('card-name:'+card.id) ?? card.name;
     return {cards: cards.sort((a,b)=>b.created-a.created),today:day,
       next:prefs.find(p=>p.key==='next')?.value, favorite:prefs.find(p=>p.key==='favorite')?.value};
-  });
+  }).then(async view => { await correctLocalCardName(view.cards); return view; });
 }
-export function addFamilyCards(cards: FamilyCard[]) {
+export async function addFamilyCards(cards: FamilyCard[]) {
   if(cloudOwner())return uploadCloudCards(cards);
-  return transaction('readwrite',async tx => { for(const card of cards) await get(tx.objectStore('cards').add(card)); });
+  const stored = await Promise.all(cards.map(async card => ({
+    ...card, image: typeof card.image === 'string' ? card.image : await readCardImage(card.image)
+  })));
+  return transaction('readwrite',async tx => { for(const card of stored) await get(tx.objectStore('cards').add(card)); });
+}
+export async function restoreLocalPhoto(id: string, original: Blob) {
+  const image = await readCardImage(original);
+  return transaction('readwrite', async tx => {
+    const cards = tx.objectStore('cards');
+    const card: FamilyCard | undefined = await get(cards.get(id));
+    if (!card?.obtained) throw Error('請先選一張已收藏的卡。');
+    await get(cards.put({...card,image}));
+  });
 }
 export function setCardChoice(key: 'next'|'favorite',id:string) {
   if(cloudOwner())return cloudAction(key,{id});

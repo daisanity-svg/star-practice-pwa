@@ -2373,3 +2373,21 @@ a[aria-disabled='true'] {
   .lesson-footer { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
   .lesson-footer .practice-next-btn { width: 48%; }
 }
+
+.picture-match { padding: 14px; }
+.picture-match header, .picture-cue { display: flex; align-items: center; gap: 9px; }
+.picture-match header { justify-content: space-between; }
+.picture-match h1 { font-size: clamp(20px, 5.6vw, 26px); margin: 0; }
+.picture-match header span { white-space: nowrap; font-weight: 700; }
+.picture-cue { background: #edf5ef; padding: 10px; margin: 12px 0; border-radius: 18px; text-align: left; }
+.cue-symbol { font-size: 32px; font-weight: 800; color: #315d50; }
+.picture-cue h2 { font-size: 17px; line-height: 1.35; margin: 0; }
+.listen-friend { display: inline-flex; align-items: center; gap: 6px; color: #245d54; min-height: 44px; font-weight: 750; }
+.cue-example { flex: 0 0 48px; margin-left: auto; }
+.friend-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(26%, 100px),1fr)); gap: 7px; }
+.friend-options button { display: flex; flex-direction: column; align-items: center; gap: 2px; color: #213e34; background: #fff9ed; border: 2px solid #dfd8c7; padding: 5px 2px; border-radius: 16px; font-weight: 700; }
+.friend-options svg { width: min(100%, 104px); }
+.friend-options .matched { background: #d3f1d9; border-color: #53976b; }
+.friend-options .try-again { border-color: #c58b4a; }
+.picture-match [role=status] { margin: 8px 0; }
+.challenge-picture { max-width: 84px; margin: auto; }
