@@ -6,11 +6,13 @@ export function TracingPad({ symbol, onDone, done }: { symbol: string; onDone: (
   const [strokes, setStrokes] = useState<string[]>([]);
   const [hasStroke, setHasStroke] = useState(false);
   const pointer = useRef<number | null>(null);
+  const covered=useRef(new Set<string>());
   function point(event: PointerEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     return [(event.clientX - rect.left) * 300 / rect.width, (event.clientY - rect.top) * 180 / rect.height].join(' ');
   }
   function clearPad() {
+    covered.current.clear();
     setStrokes([]);
     setHasStroke(false);
   }
@@ -32,7 +34,11 @@ export function TracingPad({ symbol, onDone, done }: { symbol: string; onDone: (
         if (done || pointer.current !== e.pointerId) return;
         const p = point(e);
         setStrokes(previous => [...previous.slice(0, -1), previous[previous.length - 1] + ' L' + p]);
-        setHasStroke(true);
+        const [x,y]=p.split(' ').map(Number);
+        if(x>=98 && x<=202 && y>=43 && y<=139){
+          covered.current.add(Math.floor(x/14)+'-'+Math.floor(y/14));
+          if(covered.current.size>=3) setHasStroke(true);
+        }
       }}
       onPointerUp={() => { pointer.current = null; }} onPointerCancel={() => { pointer.current = null; }}>
       <text x="150" y="137" textAnchor="middle" fontSize="137" fill="#a6bdd3">{symbol}</text>

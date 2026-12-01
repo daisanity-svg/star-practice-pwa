@@ -1,7 +1,7 @@
 'use client';
 
 import { useStoredValue } from '@/lib/game/use-stored-state';
-import { migrateGameState, GAME_STATE_KEY } from '@/lib/game/state';
+import { migrateGameState, GAME_STATE_KEY, petStage } from '@/lib/game/state';
 
 import Link from 'next/link';
 import type { Route } from 'next';
@@ -23,19 +23,13 @@ const MOOD_LABELS: Record<PetMood, string> = {
   excited: '興奮',
 };
 
-function petTierName(growthLevel: number): string {
-  if (growthLevel <= 1) return '小光蛋';
-  if (growthLevel <= 3) return '幼光獸';
-  return '守護小光獸';
-}
-
 export function CompanionBar({ title, rightLabel, backHref, backLabel = '地圖' }: CompanionBarProps) {
   const pathname = usePathname();
   const isRoot = pathname === '/';
   const showBack = backHref && !isRoot;
 
   const game = migrateGameState(useStoredValue(GAME_STATE_KEY));
-  const tierName = game ? petTierName(game.growthLevel) : '小光獸';
+  const tierName = game ? petStage(game.growthLevel).name : '小光獸';
   const petLabel =
     title ??
     (game ? `${MOOD_LABELS[game.petMood] || '冒險中'} Lv.${game.growthLevel}` : '第 3 天冒險中');

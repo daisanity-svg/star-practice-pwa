@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { FamilyConnection } from '@/components/FamilyConnection';
 
 export const metadata: Metadata = {
   title: '小光獸夥伴',
@@ -30,7 +31,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="zh-Hant">
-      <body>{children}</body>
+      <body><FamilyConnection>{children}</FamilyConnection></body>
     </html>
   );
 }

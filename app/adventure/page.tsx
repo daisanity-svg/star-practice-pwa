@@ -11,11 +11,7 @@ import { NODE_COUNT, BOSS_NODES, STORAGE_KEY, readMap, type MapProgress } from '
 import { useStoredValue } from '@/lib/game/use-stored-state';
 import { AdventureMatch } from '@/components/AdventureMatch';
 
-function nodeLabel(index: number) {
-  if (index === 0) return '出發點';
-  if (index === NODE_COUNT - 1) return '終點';
-  return `第 ${index + 1} 關`;
-}
+import { STAGES } from '@/lib/game/family';
 
 function isBoss(index: number) {
   return BOSS_NODES.has(index);
@@ -39,10 +35,10 @@ export default function AdventurePage() {
   return (
     <PhoneFrame>
       <CompanionBar title="冒險地圖" backHref="/" backLabel="首頁" rightLabel={`${progress.completed.length} / ${NODE_COUNT}`} />
-      {playing !== null && playing === progress.current ? <AdventureMatch key={playing} index={playing} onLeave={() => setPlaying(null)} /> : <section className="adventure-stage">
+      {playing !== null && (playing === progress.current || progress.completed.includes(playing)) ? <AdventureMatch key={playing} index={playing} onLeave={() => setPlaying(null)} /> : <section className="adventure-stage">
         <div className="adventure-header">
           <h1 className="adventure-title">冒險地圖</h1>
-          <p className="adventure-sub">找到三對朋友，就能前進一站。</p>
+          <p className="adventure-sub">跟小光獸走進森林，一起找朋友、修橋、點亮星光樹。</p>
         </div>
 
         <div className="adventure-route">
@@ -65,24 +61,24 @@ export default function AdventurePage() {
                   </div>
                   <div className="adventure-node-info">
                     <span className="adventure-node-label">
-                      {nodeLabel(index)}
+                      {STAGES[index]}
                       {isBossNode ? <span className="boss-crown-icon" aria-hidden="true" /> : ''}
                     </span>
                     <span className="adventure-node-status">
                       {status === 'done'
                         ? '已完成'
                         : status === 'boss'
-                          ? 'Boss'
+                          ? '守護者等著你'
                           : status === 'active'
                             ? '目前關卡'
                             : '未解鎖'}
                     </span>
                   </div>
-                  {isCurrent ? (
+                  {isCurrent || status === 'done' ? (
                     <div className="adventure-node-cta">
                       {isBossNode ? (
                         <Link href={bossHref} className="kid-cta adventure-cta">
-                          挑戰 Boss
+                          找守護者
                         </Link>
                       ) : (
                         <button
@@ -104,7 +100,7 @@ export default function AdventurePage() {
         </div>
 
         <div className="adventure-footer">
-          {progress.current === NODE_COUNT && <p>十關都完成了！</p>}
+          {progress.current === NODE_COUNT && <p>星光樹亮起來了！ <Link href="/boss?nodeIndex=9" className="leaf-btn">再玩星光挑戰</Link></p>}
           <KidButton href="/" tone="white">
             回首頁
           </KidButton>

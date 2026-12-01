@@ -1,7 +1,8 @@
 'use client';
 
+import { changeGame,cloudOwner } from '@/lib/game/family-cloud';
 import { useStoredValue } from '@/lib/game/use-stored-state';
-import { migrateGameState, GAME_STATE_KEY } from '@/lib/game/state';
+import { migrateGameState, GAME_STATE_KEY, petStage } from '@/lib/game/state';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -44,14 +45,7 @@ export default function PetPage() {
   const [busy, setBusy] = useState(false);
   const [petBounce, setPetBounce] = useState(false);
 
-  const tierName = game?.growthLevel && game.growthLevel <= 1
-    ? '小光蛋'
-    : game?.growthLevel && game.growthLevel <= 3
-      ? '幼光獸'
-      : '守護小光獸';
-
-
-
+  const tierName=petStage(game.growthLevel).name;
   const showFeedback = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(null), 1800);
@@ -62,7 +56,7 @@ export default function PetPage() {
     setTimeout(() => setPetBounce(false), 320);
   };
 
-  const handleFeed = () => {
+  const handleFeed = async () => {
     if (!game || busy) return;
     if (game.energy < 2) {
       showFeedback('能量好像不夠了，休息一下再來吧！');
@@ -70,8 +64,7 @@ export default function PetPage() {
     }
     setBusy(true);
     const before = game.growthLevel;
-    feedPet();
-    setPetMood('happy');
+    try { if(cloudOwner())await changeGame('feed',{receipt:crypto.randomUUID()});else {feedPet();setPetMood('happy');} }catch{setBusy(false);showFeedback('餵食進度還沒確認，請重新整理。');return;}
 
     triggerPetBounce();
     const updated = loadGameState();
@@ -79,13 +72,13 @@ export default function PetPage() {
     const remaining = getNextGrowthNeed(updated.growthLevel) - updated.feedCount;
     showFeedback(
       leveled
-        ? `咦？${tierName}炸起來囉！升級到 Lv.${updated.growthLevel}！`
+        ? `咦？牠長大了！${petStage(updated.growthLevel).label}`
         : `${tierName}吃飽飽，再餵 ${remaining} 次就要長大囉`,
     );
     setTimeout(() => setBusy(false), 500);
   };
 
-  const handlePlay = () => {
+  const handlePlay = async () => {
     if (!game || busy) return;
     if (game.stars < 1) {
       showFeedback('星星幣不夠，先去練習賺一點回來吧！');
@@ -93,8 +86,7 @@ export default function PetPage() {
     }
     setBusy(true);
     const before = game.intimacyLevel;
-    playWithPet();
-    setPetMood('excited');
+    try { if(cloudOwner())await changeGame('play',{receipt:crypto.randomUUID()});else {playWithPet();setPetMood('excited');} }catch{setBusy(false);showFeedback('玩耍進度還沒確認，請重新整理。');return;}
 
     triggerPetBounce();
     const updated = loadGameState();
@@ -135,18 +127,10 @@ export default function PetPage() {
           <section className="kid-soft-panel" style={{ padding: '18px 14px', textAlign: 'center' }}>
             <div style={{ position: 'relative', zIndex: 1 }}>
               <div className="kid-pet-visual">
-                <div
-                  className={`kid-pet-body ${petBounce ? 'kid-pet-bounce' : ''}`}
-                  style={{
-                    width: 100,
-                    height: 110,
-                    borderRadius: 48,
-                    background: `radial-gradient(circle at 35% 30%, rgba(255,255,255,0.5), transparent 40%), linear-gradient(180deg, #ffd95a 0%, ${MOOD_COLORS[game.petMood]} 100%)`,
-                  }}
-                />
+                <div className={petBounce ? "pet-portrait kid-pet-bounce" : "pet-portrait"}><PetAvatar growthLevel={game.growthLevel} /></div>
               </div>
               <div className="kid-pet-name" style={{ marginTop: 14 }}>
-                {tierName} Lv.{game.growthLevel}
+                {petStage(game.growthLevel).label}
               </div>
               <div style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 8, borderRadius: 999, background: 'rgba(255,255,255,0.75)', padding: '4px 12px' }}>
                 <span className="kid-pet-mood" style={{ color: MOOD_COLORS[game.petMood] }}>
@@ -200,7 +184,7 @@ export default function PetPage() {
               type="button"
               className="kid-pet-btn"
               onClick={handleFeed}
-              disabled={busy || game.energy < 2}
+              disabled={busy || game.energy < 2 || game.growthLevel >= 25}
               aria-busy={busy}
             >
               餵食
