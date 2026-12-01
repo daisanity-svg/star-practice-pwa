@@ -1,3 +1,4 @@
+import { getTaipeiTodayRange } from '@/lib/utils/timezone';
 import { supabase } from '@/lib/supabase';
 import { isPracticeTestModeAsync } from '@/lib/config/app-mode';
 
@@ -50,21 +51,21 @@ export async function getDashboardStatus(childId?: string): Promise<DashboardSta
     };
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const { start, end } = getTaipeiTodayRange();
 
-  const [{ data: todayPlan }, { data: todayPractice }, { count: totalCardsCount }, { count: inventoryCount }, { data: appSetting }] = await Promise.all([
+  const [{ data: todayDraw }, { data: todayPractice }, { count: totalCardsCount }, { count: inventoryCount }] = await Promise.all([
     client
-      .from('daily_learning_plan')
+      .from('reward_draw_logs')
       .select('id')
       .eq('child_id', targetChildId)
-      .eq('plan_date', today)
+      .gte('created_at', start).lt('created_at', end).limit(1)
       .maybeSingle(),
     client
       .from('practice_records')
       .select('id')
       .eq('child_id', targetChildId)
       .eq('completed', true)
-      .gte('created_at', `${today}T00:00:00Z`)
+      .gte('completed_at', start).lt('completed_at', end)
       .limit(1)
       .maybeSingle(),
     client
@@ -76,11 +77,6 @@ export async function getDashboardStatus(childId?: string): Promise<DashboardSta
       .select('*', { count: 'exact', head: true })
       .eq('child_id', targetChildId)
       .gt('quantity', 0),
-    client
-      .from('app_settings')
-      .select('value')
-      .eq('key', 'next_reward_card_id')
-      .maybeSingle(),
   ]);
 
   const pendingDrawCount = isTestMode
@@ -89,7 +85,7 @@ export async function getDashboardStatus(childId?: string): Promise<DashboardSta
 
   return {
     todayPracticeDone: Boolean(todayPractice?.id),
-    todayDrawn: Boolean(todayPlan?.id),
+    todayDrawn: Boolean(todayDraw?.id),
     pendingDrawCount,
     inventoryCount: Number(inventoryCount ?? 0),
     totalCards: Number(totalCardsCount ?? 0),

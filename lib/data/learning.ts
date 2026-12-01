@@ -72,6 +72,13 @@ export const demoGeneratedQuestions: GeneratedQuestion[] = [
     practice_mode: 'tracing',
     learning_item: { id: 'demo-b', content: 'ㄅ', display_text: 'ㄅ', type: 'bopomofo_initial' },
     memory_hook: { id: 'hook-b-2', keyword: '拜拜', sentence: '拜拜也有 ㄅ' }
+  },
+  {
+    id: 'q-a-trace', child_id: 'demo-child', daily_learning_plan_id: 'demo-plan',
+    learning_item_id: 'demo-a', memory_hook_id: 'hook-a-1',
+    question_text: '用手指描一描 Apple 的 A', options: ['A'], correct_answer: ['A'],
+    order_index: 5, practice_mode: 'tracing', learning_item: demoLearningItems[2],
+    memory_hook: demoMemoryHooks[4]
   }
 ];
 
@@ -140,6 +147,7 @@ export async function getTodayQuestions(): Promise<GeneratedQuestion[]> {
     if (generated.length) return generated;
   } catch (error) {
     console.error('Failed to auto-generate daily questions', error);
+    return demoGeneratedQuestions;
   }
 
   return [];

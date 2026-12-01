@@ -1,9 +1,12 @@
+import { getTaipeiTodayString } from '@/lib/utils/timezone';
+
 export const GAME_STATE_KEY = 'star-game-v5-state';
 
 export type PetMood = 'happy' | 'curious' | 'sleepy' | 'excited';
 
 export type GameState = {
   stateVersion: number;
+  practiceReceipts: string[];
   stars: number;
   energy: number;
   growthLevel: number;
@@ -20,7 +23,8 @@ export type GameState = {
 };
 
 export const DEFAULT_GAME_STATE: GameState = {
-  stateVersion: 5,
+  stateVersion: 6,
+  practiceReceipts: [],
   stars: 0,
   energy: 0,
   growthLevel: 1,
@@ -37,9 +41,23 @@ export const DEFAULT_GAME_STATE: GameState = {
 };
 
 export function getNextGrowthNeed(level: number): number {
-  return 10;
+  return [2,3,5][level-1] ?? 10;
 }
 
+export function petStage(level: number) {
+  const tier=level<=3?0:level<=8?1:level<=15?2:3;
+  const step=level-[0,3,8,15][tier];
+  const name=['小光蛋','幼光獸','小光獸','大光獸'][tier];
+  return {tier,step,name,label:name+'・第 '+step+' 階'};
+}
+export function creditQuestion(id:string,final:boolean) {
+  const state=loadGameState();
+  if(state.practiceReceipts.includes(id)) return;
+  const day=getTaipeiTodayString();
+  const updated={...state,energy:state.energy+1,practiceReceipts:[...state.practiceReceipts.slice(-200),id]};
+  if(final){updated.stars+=2;updated.lastPracticeDate=day;updated.todayPracticeCount=state.todayPracticeCount+1;updated.petMood='happy';}
+  saveGameState(updated);
+}
 export function getNextIntimacyNeed(level: number): number {
   return 10;
 }
@@ -47,13 +65,21 @@ export function getNextIntimacyNeed(level: number): number {
 export function migrateGameState(raw: unknown): GameState {
   try {
     const parsed = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<GameState>;
-    if (!parsed || parsed.stateVersion !== 5) {
+    if (!parsed || (parsed.stateVersion !== 5 && parsed.stateVersion !== 6)) {
       return { ...DEFAULT_GAME_STATE };
+    }
+    let level=Math.max(1,Math.min(25,parsed.growthLevel??1));
+    let feeds=parsed.feedCount??0;
+    if(parsed.stateVersion===5){
+      feeds+=(level-1)*10;level=1;
+      while(level<25 && feeds>=getNextGrowthNeed(level)){feeds-=getNextGrowthNeed(level);level++;}
     }
     return {
       ...DEFAULT_GAME_STATE,
       ...parsed,
-      feedCount: parsed.feedCount ?? 0,
+      stateVersion:6, growthLevel:level,
+      todayPracticeCount: parsed.lastPracticeDate===getTaipeiTodayString()?parsed.todayPracticeCount??0:0,
+      feedCount: level===25?0:feeds,
       playCount: parsed.playCount ?? 0,
     };
   } catch {
@@ -75,7 +101,8 @@ export function loadGameState(): GameState {
 export function saveGameState(state: GameState): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(GAME_STATE_KEY, JSON.stringify({ ...state, stateVersion: 5 }));
+    window.localStorage.setItem(GAME_STATE_KEY, JSON.stringify({ ...state, stateVersion: 6 }));
+    window.dispatchEvent(new Event('star-progress'));
   } catch {
     // ignore
   }
@@ -139,7 +166,7 @@ export function unlockWorld(worldId: string): GameState {
 
 export function incrementPracticeCount(): GameState {
   const state = loadGameState();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTaipeiTodayString();
   const updated =
     state.lastPracticeDate === today
       ? { ...state, todayPracticeCount: state.todayPracticeCount + 1 }
@@ -167,7 +194,7 @@ export function tryGrowPet(): GameState {
 
 export function feedPet(): GameState {
   const state = loadGameState();
-  if (state.energy < 2) return state;
+  if (state.energy < 2 || state.growthLevel >= 25) return state;
   const newFeedCount = state.feedCount + 1;
   let newGrowthLevel = state.growthLevel;
   let remaining = newFeedCount;
@@ -207,14 +234,14 @@ export function playWithPet(): GameState {
 
 export function recordDraw(): GameState {
   const state = loadGameState();
-  const updated = { ...state, lastDrawDate: new Date().toISOString().slice(0, 10) };
+  const updated = { ...state, lastDrawDate: getTaipeiTodayString() };
   saveGameState(updated);
   return updated;
 }
 
 export function canDrawToday(state: GameState): boolean {
   if (!state.lastDrawDate) return true;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTaipeiTodayString();
   return state.lastDrawDate !== today;
 }
 

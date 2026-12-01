@@ -22,7 +22,7 @@ const DEFAULT_COUNTS = {
   weakness_item_count: 1
 };
 
-type SafePracticeMode = 'choice' | 'listening';
+type SafePracticeMode = 'choice' | 'listening' | 'tracing';
 
 type LearningItemRow = LearningItem & {
   difficulty: number | null;
@@ -108,12 +108,13 @@ function isBopomofoType(type: string) {
 }
 
 function inferModeFromText(questionText: string): GeneratedQuestion['practice_mode'] {
-  if (questionText.includes('描') || questionText.includes('畫')) return 'intro';
+  if (/描|畫|寫出/.test(questionText)) return 'tracing';
   if (questionText.includes('聽') || questionText.includes('耳朵') || questionText.includes('聲音')) return 'listening';
   return 'choice';
 }
 
 function selectPracticeMode(index: number, masteryLevel: number): SafePracticeMode {
+  if (index === 3) return 'tracing';
   if (index === 0 || masteryLevel <= 1) return 'choice';
   if (index % 3 === 1) return 'listening';
   return 'choice';
@@ -360,7 +361,7 @@ function buildQuestionRows(params: {
       const template = pickFreshTemplate(practiceMode, orderIndex, params.recentPromptTexts, item, hook?.keyword);
       const questionText = renderTemplate(template, item, hook?.keyword);
       params.recentPromptTexts.add(questionText);
-      const options = buildSafeDistractors(item.content, item.type, params.allItems);
+      const options = practiceMode === 'tracing' ? [item.content] : buildSafeDistractors(item.content, item.type, params.allItems);
 
       const question: GeneratedQuestion = {
         id: `pending-${item.id}-${index}`,
@@ -417,7 +418,7 @@ export async function ensureTodayQuestions(): Promise<GeneratedQuestion[]> {
 
   await ensureCoreLearningItems();
   const source = await fetchGenerationSource(childId);
-  if (!source.items.length) return [];
+  if (!source.items.length) throw new Error('沒有可用的學習項目');
 
   const recentMemory = await fetchRecentQuestionMemory(childId);
   const lastKeyword = recentMemory.recentKeywords[0];
@@ -450,13 +451,12 @@ export async function ensureTodayQuestions(): Promise<GeneratedQuestion[]> {
     recentPromptTexts: recentMemory.promptTexts
   });
 
-  if (!rows.length) return [];
+  if (!rows.length) throw new Error('無法產生有效題目');
 
   const { error } = await supabase!.from('generated_questions').insert(rows);
 
   if (error) {
-    console.error('Failed to auto-generate daily questions', error);
-    return [];
+    throw new Error('無法儲存本次題目');
   }
 
   return getPendingQuestions(plan.id);

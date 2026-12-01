@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { storeRewardCard } from '@/lib/data/store-reward-card';
 import { supabase } from '@/lib/supabase';
 import type { RewardCard, SaveRewardResult } from '@/lib/types';
 
@@ -23,59 +24,6 @@ type DrawLogRow = {
   practice_record_id: string | null;
   cards: RewardCard | null;
 };
-
-async function addCardToInventory(params: {
-  childId: string;
-  cardId: string;
-  rewardPackId: string | null;
-  practiceRecordId: string | null;
-}) {
-  const client = supabase;
-  if (!client) {
-    return { ok: false as const, isNew: false, message: 'Supabase 尚未連線。' };
-  }
-
-  const { childId, cardId, rewardPackId, practiceRecordId } = params;
-
-  const { data: existingInventory } = await client
-    .from('child_card_inventory')
-    .select('id, quantity')
-    .eq('child_id', childId)
-    .eq('card_id', cardId)
-    .maybeSingle();
-
-  const isNew = !existingInventory;
-
-  if (existingInventory?.id) {
-    const { error: updateInventoryError } = await client
-      .from('child_card_inventory')
-      .update({
-        quantity: Number(existingInventory.quantity ?? 1) + 1,
-        obtained_at: new Date().toISOString(),
-        obtained_from_pack_id: rewardPackId,
-        obtained_from_practice_record_id: practiceRecordId
-      })
-      .eq('id', existingInventory.id);
-
-    if (updateInventoryError) {
-      return { ok: false as const, isNew, message: `更新收納包失敗：${updateInventoryError.message}` };
-    }
-  } else {
-    const { error: insertInventoryError } = await client.from('child_card_inventory').insert({
-      child_id: childId,
-      card_id: cardId,
-      quantity: 1,
-      obtained_from_pack_id: rewardPackId,
-      obtained_from_practice_record_id: practiceRecordId
-    });
-
-    if (insertInventoryError) {
-      return { ok: false as const, isNew, message: `新增收納包失敗：${insertInventoryError.message}` };
-    }
-  }
-
-  return { ok: true as const, isNew };
-}
 
 export async function saveDrawnRewardToInventory(formData?: FormData): Promise<SaveRewardResult> {
   try {
@@ -126,15 +74,7 @@ export async function saveDrawnRewardToInventory(formData?: FormData): Promise<S
     }
 
     const row = data as unknown as DrawLogRow;
-    const inventoryResult = await addCardToInventory({
-      childId: row.child_id,
-      cardId: row.card_id,
-      rewardPackId: row.reward_pack_id,
-      practiceRecordId: row.practice_record_id
-    });
-
-    if (!inventoryResult.ok) {
-      console.error('[saveDrawnRewardToInventory] 儲存到收納包失敗', { drawLogId, inventoryResult });
+    if (!await storeRewardCard(row.child_id, row.card_id, row.reward_pack_id, row.practice_record_id)) {
       return { ok: false, message: '儲存到圖鑑失敗，請再試一次。' };
     }
 
@@ -144,9 +84,9 @@ export async function saveDrawnRewardToInventory(formData?: FormData): Promise<S
 
     return {
       ok: true,
-      message: inventoryResult.isNew ? '已儲存到收納包！之後可以隨時回來看。' : '收納包裡又多了一張同款卡！',
+      message: '已儲存到收納包！之後可以隨時回來看。',
       card: row.cards ?? undefined,
-      is_new: inventoryResult.isNew,
+
       saved_to_inventory: true
     };
   } catch (error) {

@@ -1,51 +1,26 @@
 'use client';
+import { useId } from 'react';
+import { petStage } from '@/lib/game/state';
 
-type PetAvatarProps = {
-  growthLevel?: number;
-};
-
-export function PetAvatar({ growthLevel = 1 }: PetAvatarProps) {
-  const tier = growthLevel <= 1 ? 'egg' : growthLevel <= 3 ? 'young' : 'guardian';
-
-  return (
-    <div className="companion-bar-avatar" aria-hidden="true">
-      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-        {tier === 'egg' ? (
-          <>
-            <ellipse cx="18" cy="20" rx="12" ry="14" fill="url(#eggGrad)" />
-            <circle cx="14" cy="17" r="2" fill="#1f5ef6" />
-            <circle cx="24" cy="17" r="2" fill="#1f5ef6" />
-            <path d="M15 24 Q18 28 21 24" stroke="#ffb800" strokeWidth="2" strokeLinecap="round" fill="none" />
-            <defs>
-              <linearGradient id="eggGrad" x1="0" y1="0" x2="36" y2="36">
-                <stop offset="0%" stopColor="#ffd95a" />
-                <stop offset="100%" stopColor="#ffb800" />
-              </linearGradient>
-            </defs>
-          </>
-        ) : (
-          <>
-            <circle cx="18" cy="18" r={tier === 'young' ? 14 : 16} fill="url(#youngGrad)" />
-            <circle cx="12" cy="16" r={tier === 'young' ? 2.5 : 3} fill="#1f5ef6" />
-            <circle cx="24" cy="16" r={tier === 'young' ? 2.5 : 3} fill="#1f5ef6" />
-            <path d="M14 24 Q18 28 22 24" stroke="#ffb800" strokeWidth={tier === 'young' ? 2.5 : 3} strokeLinecap="round" fill="none" />
-            <path d="M6 12 L2 8" stroke="#ffd95a" strokeWidth={tier === 'young' ? 2 : 3} strokeLinecap="round" />
-            <path d="M30 12 L34 8" stroke="#ffd95a" strokeWidth={tier === 'young' ? 2 : 3} strokeLinecap="round" />
-            {tier === 'guardian' && (
-              <>
-                <path d="M10 6 L8 2" stroke="#ffd95a" strokeWidth="2" strokeLinecap="round" />
-                <path d="M26 6 L28 2" stroke="#ffd95a" strokeWidth="2" strokeLinecap="round" />
-              </>
-            )}
-            <defs>
-              <linearGradient id="youngGrad" x1="0" y1="0" x2="36" y2="36">
-                <stop offset="0%" stopColor="#ffd95a" />
-                <stop offset="100%" stopColor="#ffb800" />
-              </linearGradient>
-            </defs>
-          </>
-        )}
-      </svg>
-    </div>
-  );
+export function PetAvatar({growthLevel=1}:{growthLevel?:number}){
+  const {tier,step,label}=petStage(growthLevel);
+  const id=useId().replace(/:/g,'');
+  const coat=['#ffe19b','#ffda94','#f4ba6a','#efa653'][tier];
+  return <span className="companion-bar-avatar"><svg viewBox="0 0 120 108" role="img" aria-label={label}>
+    <defs><radialGradient id={id} cx=".32" cy=".25" r=".83"><stop stopColor="#fff3c3"/><stop offset=".6" stopColor={coat}/><stop offset="1" stopColor="#dc9a54"/></radialGradient></defs>
+    <ellipse cx="61" cy="99" rx={tier?37:28} ry="5" fill="#444d47" opacity=".14"/>
+    {tier>0 && <g fill={coat} stroke="#996b43" strokeWidth="2.5" strokeLinejoin="round">
+      <path d={tier>=2?'M78 76 Q107 83 109 48 Q120 83 91 88Z':'M79 80 Q97 74 94 66 Q113 86 85 89Z'}/>
+      <path d="M36 47Q22 30 29 16Q46 20 51 39 M68 39Q75 19 91 15Q97 31 84 48"/>
+      {tier===3 && <path d="M30 47 15 51 24 61 13 72 31 77 21 89 45 91H79L99 88 93 78 106 72 98 60 104 53 87 46" fill="#bf8248"/>}
+      <ellipse cx="43" cy="93" rx="12" ry="6"/><ellipse cx="76" cy="93" rx="12" ry="6"/>
+    </g>}
+    <path d={tier===0?'M60 13C40 13 23 52 26 71C27 89 41 97 60 97C81 97 96 85 94 65C92 43 78 13 60 13Z':'M60 31C33 30 23 49 25 69C27 88 43 96 61 96C84 96 97 84 96 65C95 45 81 31 60 31Z'} fill={'url(#'+id+')'} stroke="#966a44" strokeWidth="2.8"/>
+    <path d="M60 39l3.5 6 6.5 1-5 4.5 1.2 6.5-6.2-3.1-6.2 3.1 1.2-6.5-5-4.5 6.5-1z" fill="#fff9db"/>
+    {tier===0 && step===3 && <path d="m28 59 13 4 7-8 7 6" fill="none" stroke="#ae7546" strokeWidth="2.4"/>}
+    <g fill="#48332f"><ellipse cx="45" cy="65" rx="3.2" ry="4"/><ellipse cx="76" cy="65" rx="3.2" ry="4"/></g>
+    <g fill="#e99989" opacity=".7"><ellipse cx="38" cy="73" rx="5" ry="2.3"/><ellipse cx="82" cy="73" rx="5" ry="2.3"/></g>
+    <path d="M54 74q6 6 12-1" stroke="#694638" strokeWidth="2.5" fill="none" strokeLinecap="round"/>
+    {Array.from({length:step},(_,i)=><circle key={i} cx={43+i*3.8} cy={85+Math.sin(i*.7)*2} r="1.6" fill="#fff6ce"/>)}
+  </svg></span>;
 }
