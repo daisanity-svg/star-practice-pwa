@@ -99,9 +99,9 @@ export const SAFE_QUESTION_TEMPLATES = {
   ],
   tracing: [
     '手指小畫家：描一描「{keyword}」的開頭朋友。',
-    '星星軌道：跟著線走，寫出 {symbol}。',
+    '跟著線走，描出「{keyword}」的 {symbol}。',
     '小手出發：把「{keyword}」的聲音描亮。',
-    '魔法筆任務：一起把 {symbol} 畫出來。'
+    '用手指畫出「{keyword}」的 {symbol}。'
   ]
 } as const;
 

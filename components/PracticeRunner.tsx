@@ -141,11 +141,10 @@ export function PracticeRunner({ questions }: PracticeRunnerProps) {
   function goNext() {
     if (!selectedAnswer || isCompleting || completionStartedRef.current) return;
 
-    const answer = buildAnswer(firstMistake ?? selectedAnswer, firstMistake ? false : isTracingQuestion(current) ? true : undefined);
+    const answer = firstMistake
+      ? buildAnswer(firstMistake, false)
+      : buildAnswer(selectedAnswer, isTracingQuestion(current) || currentIsCorrect);
     const nextAnswers = [...answers, answer];
-
-    // V5: 每完成一題 +1 能量
-
 
     if (currentIndex < questions.length - 1) {
       addEnergy(1);
